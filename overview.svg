@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1180 530" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+  <defs>
+    <style>
+      .card { fill: #f5f5fb; stroke: #d9d9f2; stroke-width: 1.5; }
+      .cardInner { fill: #ffffff; stroke: #1e21c8; stroke-width: 1.5; }
+      .cardMain { fill: #1e21c8; }
+      .title { fill: #0f1014; font-size: 16px; font-weight: 700; }
+      .titleSmall { fill: #0f1014; font-size: 14px; font-weight: 700; }
+      .titleLight { fill: #ffffff; font-size: 16px; font-weight: 700; }
+      .desc { fill: #4a4a55; font-size: 12px; }
+      .descLight { fill: #d9d9f2; font-size: 12px; }
+      .code { fill: #1e21c8; font-size: 12px; font-family: SFMono-Regular, Menlo, Consolas, monospace; }
+      .label { fill: #1e21c8; font-size: 11.5px; font-weight: 700; letter-spacing: 0.5px; }
+      .arrow { fill: none; stroke: #1e21c8; stroke-width: 2.5; }
+      .arrowSoft { fill: none; stroke: #1e21c8; stroke-width: 2; stroke-dasharray: 6 5; }
+      .arrowHead { fill: #1e21c8; }
+      .link { fill: none; stroke: #1e21c8; stroke-width: 1.5; stroke-dasharray: 3 4; }
+    </style>
+    <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" class="arrowHead"/>
+    </marker>
+  </defs>
+
+  <rect x="0" y="0" width="1180" height="530" rx="16" fill="#ffffff"/>
+
+  <!-- Website -->
+  <text x="145" y="72" text-anchor="middle" class="label">YOUR WEBSITE</text>
+  <g>
+    <rect x="40" y="86" width="210" height="190" rx="12" class="card"/>
+    <text x="145" y="124" text-anchor="middle" class="title">Website</text>
+    <text x="145" y="150" text-anchor="middle" class="desc">gtag.js or GTM web</text>
+    <text x="145" y="174" text-anchor="middle" class="desc">GA4 events: page_view,</text>
+    <text x="145" y="192" text-anchor="middle" class="desc">view_item, purchase…</text>
+    <text x="145" y="224" text-anchor="middle" class="code">_fbp · _fbc</text>
+    <text x="145" y="244" text-anchor="middle" class="desc">first-party cookies</text>
+  </g>
+
+  <!-- GTM Server -->
+  <text x="510" y="52" text-anchor="middle" class="label">GTM SERVER</text>
+  <rect x="362" y="66" width="296" height="380" rx="12" class="card"/>
+
+  <g>
+    <rect x="386" y="92" width="248" height="70" rx="10" class="cardInner"/>
+    <text x="510" y="122" text-anchor="middle" class="titleSmall">GA4 client</text>
+    <text x="510" y="144" text-anchor="middle" class="desc">claims GA4 hits, builds event data</text>
+  </g>
+
+  <line x1="510" y1="162" x2="510" y2="222" class="arrow" marker-end="url(#ah)"/>
+  <text x="522" y="198" class="code">event data</text>
+
+  <g>
+    <rect x="386" y="228" width="248" height="96" rx="10" class="cardMain"/>
+    <text x="510" y="260" text-anchor="middle" class="titleLight">Meta CAPI tag</text>
+    <text x="510" y="284" text-anchor="middle" class="descLight">event mapping · SHA-256 hashing</text>
+    <text x="510" y="304" text-anchor="middle" class="descLight">_fbp / _fbc · event_id</text>
+  </g>
+
+  <text x="510" y="364" text-anchor="middle" class="desc">Pixel call only when</text>
+  <text x="510" y="382" text-anchor="middle" class="desc">“Send pixel request” is checked</text>
+  <text x="510" y="400" text-anchor="middle" class="desc">and Meta accepts the event (2xx)</text>
+
+  <!-- Website -> GA4 client -->
+  <line x1="250" y1="127" x2="380" y2="127" class="arrow" marker-end="url(#ah)"/>
+  <text x="315" y="115" text-anchor="middle" class="desc">GA4 hits</text>
+
+  <!-- Tag -> Website (pixel instruction + cookies) -->
+  <path d="M 386 300 C 330 300, 310 240, 256 240" class="arrowSoft" marker-end="url(#ah)"/>
+  <text x="306" y="300" text-anchor="middle" class="desc">Pixel call</text>
+  <text x="306" y="316" text-anchor="middle" class="desc">+ cookies</text>
+
+  <!-- Meta destinations -->
+  <text x="1010" y="222" text-anchor="middle" class="label">META</text>
+
+  <line x1="634" y1="276" x2="874" y2="276" class="arrow" marker-end="url(#ah)"/>
+  <text x="754" y="264" text-anchor="middle" class="desc">server-to-server</text>
+  <text x="754" y="296" text-anchor="middle" class="code">POST /events</text>
+
+  <g>
+    <rect x="880" y="238" width="260" height="76" rx="12" class="card"/>
+    <text x="1010" y="270" text-anchor="middle" class="title">Meta Conversions API</text>
+    <text x="1010" y="292" text-anchor="middle" class="code">graph.facebook.com</text>
+  </g>
+
+  <line x1="1010" y1="314" x2="1010" y2="380" class="link"/>
+  <text x="1022" y="344" class="code">same event_id</text>
+  <text x="1022" y="362" class="desc">counted once</text>
+
+  <g>
+    <rect x="880" y="380" width="260" height="76" rx="12" class="card"/>
+    <text x="1010" y="412" text-anchor="middle" class="title">Meta Pixel</text>
+    <text x="1010" y="434" text-anchor="middle" class="code">facebook.com/tr</text>
+  </g>
+
+  <!-- Website -> Meta Pixel (browser request) -->
+  <path d="M 145 276 L 145 470 Q 145 486 161 486 L 994 486 Q 1010 486 1010 470 L 1010 462" class="arrowSoft" marker-end="url(#ah)"/>
+  <text x="578" y="510" text-anchor="middle" class="desc">the browser sends the Pixel request (fbp, fbc, hashed user data, same event_id)</text>
+</svg>
