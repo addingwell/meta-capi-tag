@@ -1,6 +1,8 @@
 homepage: "https://www.addingwell.com"
 documentation: "https://docs.addingwell.com/meta-capi/benefits"
 versions:
+  - sha: 3db2e8317393ec5815ca1cb4f75966724a5ed36e
+    changeNotes: Use aw_visitor_context (Firestore Visitor Context Reader) as a fallback for fbc, Meta click landing device, external_id and user data
   - sha: 318150bdbb0fc42fdf8a29f5a8c5609dc244d7fa
     changeNotes: Handle object and array values (e.g. contents) in pixel custom data, keep string content_ids as is
   - sha: d66ff3cfe69c5583c60db12cd10dd09bba2823ad
