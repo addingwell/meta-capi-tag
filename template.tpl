@@ -38,7 +38,7 @@ ___TEMPLATE_PARAMETERS___
   {
     "type": "LABEL",
     "name": "documentation",
-    "displayName": "This tag translates standard GA4 event data into Meta event formats and sends it to the Meta Conversion API and the Meta pixel (if \u003cb\u003eSend pixel request\u003c/b\u003e is checked). For detailed setup instructions, please refer to the \u003ca href\u003d\"https://docs.addingwell.com/en/meta-capi/tag-setup\"\u003eAddingwell documentation\u003c/a\u003e.\u003cbr\u003e\u003cbr\u003e"
+    "displayName": "This tag translates standard GA4 event data into Meta event formats and sends it to the Meta Conversion API and the Meta pixel (if \u003cb\u003eSend pixel request\u003c/b\u003e is checked). For detailed setup instructions, please refer to the \u003ca href\u003d\"https://docs.addingwell.com/en/meta-capi/tag-setup\"\u003eAddingwell documentation\u003c/a\u003e.\u003cbr\u003e\u003cbr\u003eWhen event data contains \u003cb\u003eaw_visitor_context\u003c/b\u003e (added by the \u003ca href\u003d\"https://github.com/addingwell/firestore-visitor-context-reader-variable\"\u003eFirestore Visitor Context Reader\u003c/a\u003e variable), the tag uses it to fill in fbc, IP address, user agent, external ID and user data missing from the event.\u003cbr\u003e\u003cbr\u003e"
   },
   {
     "type": "SELECT",
@@ -550,6 +550,21 @@ if (!fbp) {
   fbp = 'fb.' + subDomainIndex + '.' + getTimestampMillis() + '.' + generateRandom(1000000000, 2147483647);
 }
 
+// VISITOR CONTEXT
+// eventData.aw_visitor_context is added by the Firestore Visitor Context Reader variable.
+// Lowest-priority fallback: tag overrides > event data > visitor context.
+const visitorContext = asObject(eventData.aw_visitor_context);
+const vcAdClick = asObject(visitorContext.ad_click);
+const vcMetaClick = asObject(vcAdClick.meta);
+// Device of the Meta click landing only: the Google Ads click's device is not used.
+const vcLandingDevice = asObject(vcMetaClick.landing_device);
+const vcIdentity = asObject(visitorContext.identity);
+const vcUserData = asObject(vcIdentity.user_data);
+const vcAddress = asObject(getType(vcUserData.address) === 'array' ? vcUserData.address[0] : vcUserData.address);
+// Used only when neither the browser nor the event has an fbc. Never set as a cookie:
+// the click may come from another device of the same visitor.
+const vcFbc = fbc ? undefined : fbcFromMetaClick(vcMetaClick);
+
 let event = {};
 event.event_name = getFacebookEventName(eventData.event_name, data);
 event.event_time = eventData.event_time || (Math.round(getTimestampMillis() / 1000));
@@ -560,26 +575,30 @@ event.action_source = eventData.action_source ? eventData.action_source : 'websi
 
 // USER DATA
 event.user_data = {};
-event.user_data.client_ip_address = eventData.ip_override ? makeString(eventData.ip_override).split(',')[0].trim() : undefined;
-event.user_data.client_user_agent = eventData.user_agent;
-event.user_data.fbc = fbc;
+event.user_data.client_ip_address = eventData.ip_override ? makeString(eventData.ip_override).split(',')[0].trim() : vcLandingDevice.ip_address;
+event.user_data.client_user_agent = eventData.user_agent || vcLandingDevice.user_agent;
+event.user_data.fbc = fbc || vcFbc;
 event.user_data.fbp = fbp;
 event.user_data.fb_login_id = eventData.fb_login_id;
-event.user_data.external_id = eventData.user_id;
+event.user_data.external_id = eventData.user_id || vcIdentity.user_id;
 event.user_data.subscription_id = eventData.subscription_id;
 event.user_data.lead_id = eventData.lead_id;
-event.user_data.em = (eventData.user_data != null) ? eventData.user_data.email_address || eventData.user_data.sha256_email_address || eventData.user_data.email : undefined;
-event.user_data.ph = (eventData.user_data != null) ? eventData.user_data.phone_number || eventData.user_data.sha256_phone_number : undefined;
+event.user_data.em = ((eventData.user_data != null) ? eventData.user_data.email_address || eventData.user_data.sha256_email_address || eventData.user_data.email : undefined) ||
+  vcUserData.email_address || vcUserData.sha256_email_address || vcIdentity.email_sha256;
+// The visitor context's sha256_phone_number is not used: it hashes the number with its '+',
+// Meta hashes digits only, so it would never match.
+event.user_data.ph = ((eventData.user_data != null) ? eventData.user_data.phone_number || eventData.user_data.sha256_phone_number : undefined) ||
+  vcUserData.phone_number;
 
 // ADDRESS DATA
 const addressData = (eventData.user_data != null && eventData.user_data.address != null) ? (eventData.user_data.address[0] != null ? eventData.user_data.address[0] : eventData.user_data.address) : {};
 event.user_data.ge = addressData.gender;
-event.user_data.fn = addressData.first_name || addressData.sha256_first_name;
-event.user_data.ln = addressData.last_name || addressData.sha256_last_name;
-event.user_data.ct = addressData.city;
-event.user_data.st = addressData.region;
-event.user_data.zp = addressData.postal_code;
-event.user_data.country = addressData.country;
+event.user_data.fn = addressData.first_name || addressData.sha256_first_name || vcAddress.first_name || vcAddress.sha256_first_name;
+event.user_data.ln = addressData.last_name || addressData.sha256_last_name || vcAddress.last_name || vcAddress.sha256_last_name;
+event.user_data.ct = addressData.city || vcAddress.city;
+event.user_data.st = addressData.region || vcAddress.region;
+event.user_data.zp = addressData.postal_code || vcAddress.postal_code;
+event.user_data.country = addressData.country || vcAddress.country;
 
 // CUSTOM DATA
 event.custom_data = {};
@@ -668,7 +687,7 @@ const cookieOptions = {
     HttpOnly: false
 };
 
-if (event.user_data.fbc) {
+if (event.user_data.fbc && event.user_data.fbc !== vcFbc) {
     setCookie('_fbc', event.user_data.fbc, cookieOptions);
 }
 
@@ -767,6 +786,21 @@ sendHttpRequest(graphEndpoint, (statusCode, headers, body) => {
     data.gtmOnFailure();
   }
 }, {headers: {'content-type': 'application/json'}, method: 'POST'}, JSON.stringify(eventRequest));
+
+function asObject(value) {
+  return getType(value) === 'object' ? value : {};
+}
+
+// Builds fbc from a stored Meta click, as the browser would have on landing:
+// fb.<subdomain index>.<click time in ms>.<fbclid>
+function fbcFromMetaClick(click) {
+  let result;
+  if (hasUsableValue(click.fbclid)) {
+    const clickedAt = getType(click.clicked_at) === 'number' ? click.clicked_at : getTimestampMillis();
+    result = 'fb.' + subDomainIndex + '.' + clickedAt + '.' + click.fbclid;
+  }
+  return result;
+}
 
 function generateEventId() {
   return getTimestampMillis() + '.' + generateRandom(1000000000, 2147483647);
@@ -1289,8 +1323,150 @@ ___SERVER_PERMISSIONS___
 
 ___TESTS___
 
-scenarios: []
-setup: ''
+scenarios:
+- name: Falls back to aw_visitor_context when event data has no values
+  code: |-
+    mockEventData = {
+      event_name: 'purchase',
+      action_source: 'system_generated',
+      aw_visitor_context: makeVisitorContext()
+    };
+
+    runCode(mockData);
+
+    assertApi('gtmOnSuccess').wasCalled();
+    const userData = requestBody.data[0].user_data;
+    assertThat(userData.fbc).isEqualTo('fb.1.' + CLICKED_AT + '.' + FBCLID);
+    assertThat(userData.client_ip_address).isEqualTo('203.0.113.7');
+    assertThat(userData.client_user_agent).isEqualTo('META-LANDING-UA');
+    assertThat(userData.external_id).isEqualTo('CRM-001');
+    assertThat(userData.em).isEqualTo(VC_EMAIL);
+    assertThat(userData.fn).isEqualTo(VC_FIRST_NAME);
+    assertThat(userData.ct).isEqualTo(SHA_PARIS);
+    assertThat(userData.country).isEqualTo(SHA_FR);
+    // A stored phone hash includes the '+': it never matches on Meta's side, so it is not sent.
+    assertThat(userData.ph).isUndefined();
+    // A visitor context fbc is never written to the browser.
+    assertThat(cookiesSet._fbc).isUndefined();
+- name: Event data takes precedence over aw_visitor_context
+  code: |-
+    mockEventData = {
+      event_name: 'purchase',
+      ip_override: '198.51.100.1',
+      user_agent: 'EVENT-UA',
+      user_id: 'EVENT-USER',
+      user_data: {
+        email_address: 'John@Example.com ',
+        address: {city: 'Lyon'}
+      },
+      aw_visitor_context: makeVisitorContext()
+    };
+    cookies._fbc = 'fb.1.1700000000000.cookie_fbclid';
+
+    runCode(mockData);
+
+    const userData = requestBody.data[0].user_data;
+    assertThat(userData.fbc).isEqualTo('fb.1.1700000000000.cookie_fbclid');
+    assertThat(userData.client_ip_address).isEqualTo('198.51.100.1');
+    assertThat(userData.client_user_agent).isEqualTo('EVENT-UA');
+    assertThat(userData.external_id).isEqualTo('EVENT-USER');
+    assertThat(userData.em).isEqualTo(SHA_JOHN);
+    assertThat(userData.ct).isNotEqualTo(SHA_PARIS);
+    // Fields missing from event data are still completed from the visitor context.
+    assertThat(userData.country).isEqualTo(SHA_FR);
+- name: Ignores the Google Ads landing device when there is no Meta click
+  code: |-
+    const vc = makeVisitorContext();
+    vc.ad_click.meta = null;
+    mockEventData = {event_name: 'generate_lead', aw_visitor_context: vc};
+
+    runCode(mockData);
+
+    const userData = requestBody.data[0].user_data;
+    assertThat(userData.fbc).isUndefined();
+    assertThat(userData.client_ip_address).isUndefined();
+    assertThat(userData.client_user_agent).isUndefined();
+- name: Hashes a raw phone number from aw_visitor_context with digits only
+  code: |-
+    const vc = makeVisitorContext();
+    vc.identity.user_data = {phone_number: '+33612345678', hashed: false};
+    mockEventData = {event_name: 'purchase', aw_visitor_context: vc};
+
+    runCode(mockData);
+
+    assertThat(requestBody.data[0].user_data.ph).isEqualTo(SHA_PHONE);
+- name: Ignores a malformed aw_visitor_context
+  code: |-
+    mockEventData = {event_name: 'purchase', aw_visitor_context: 'not-an-object'};
+
+    runCode(mockData);
+
+    assertApi('gtmOnSuccess').wasCalled();
+    assertThat(requestBody.data[0].user_data.external_id).isUndefined();
+setup: |-
+  const JSON = require('JSON');
+
+  const FBCLID = 'IwAR0abcdefghijklmnop';
+  const CLICKED_AT = 1793784000000;
+  const VC_EMAIL = '8c87b489ce35cf2e2f39f80e282cb2e804932a56a213983eeeb428407d43b52d';
+  const VC_FIRST_NAME = '81f8f6dde88365f3928796ec7aa53f72820b06db8664f5fe76a7eb13e24546a2';
+  const SHA_PARIS = '1670f2e42fefa5044d59a65349e47c566009488fc57d7b4376dd5787b59e3c57';
+  const SHA_FR = '67ad8f41a7bb0a18c45f3efd8f6a32bdcd832bcf8f3f2eb44006c03d53076e18';
+  const SHA_PHONE = '8a3e7886c9335e82e02299fa3e87b46e2de3b0c63d56003e30a5029394a47661';
+  const SHA_JOHN = '855f96e983f1f8e8be944692b6f719fd54329826cb62e98015efee8e2e071dd4';
+
+  const mockData = {
+    inheritEventName: 'inherit',
+    accessToken: 'test-token',
+    pixelId: '1234567890',
+    sendPixelRequest: false
+  };
+
+  let mockEventData = {};
+  let requestBody;
+  const cookies = {};
+  const cookiesSet = {};
+
+  mock('getAllEventData', () => mockEventData);
+  mock('getCookieValues', (name) => cookies[name] ? [cookies[name]] : []);
+  mock('setCookie', (name, value) => { cookiesSet[name] = value; });
+  mock('sendHttpRequest', (url, callback, options, body) => {
+    requestBody = JSON.parse(body);
+    callback(200, {}, '{}');
+  });
+
+  // Sample eventData.aw_visitor_context, as returned by the Firestore Visitor Context Reader.
+  function makeVisitorContext() {
+    return {
+      consent: {ad_storage: 'granted', analytics_storage: 'granted', ad_user_data: 'granted'},
+      ad_click: {
+        google_ads: {
+          gclid: 'vc_gclid',
+          clicked_at: CLICKED_AT,
+          landing_device: {ip_address: '203.0.113.9', user_agent: 'GOOGLE-LANDING-UA'}
+        },
+        meta: {
+          fbclid: FBCLID,
+          clicked_at: CLICKED_AT,
+          source: 'url',
+          landing_device: {ip_address: '203.0.113.7', user_agent: 'META-LANDING-UA'}
+        }
+      },
+      identity: {
+        email_sha256: VC_EMAIL,
+        client_ids: ['1028418122.1793784000'],
+        user_id: 'CRM-001',
+        user_data: {
+          sha256_email_address: VC_EMAIL,
+          sha256_phone_number: '1a8048ab6e65fff8239d8d115c943ed7a9e3379e9462d158d5a66d91e9fb3dfa',
+          address: {sha256_first_name: VC_FIRST_NAME, city: 'paris', country: 'FR'},
+          hashed: true
+        }
+      },
+      _doc_id: 'em_' + VC_EMAIL,
+      _resolved_via: 'email'
+    };
+  }
 
 
 ___NOTES___

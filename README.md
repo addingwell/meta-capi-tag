@@ -9,6 +9,7 @@ With one tag you get:
 - Server-to-server events to Meta, which ad blockers and browser restrictions can't stop.
 - An optional Pixel call sent back through the browser, so you can remove the Facebook SDK (`fbevents.js`) from your site.
 - A shared `event_id` for both calls, so Meta counts each event once.
+- Optional enrichment from the **Firestore Visitor Context** templates: a conversion sent later, even offline from a CRM, can carry the visitor's Meta click (`fbc`), device and user data.
 
 ## Table of contents
 
@@ -20,6 +21,7 @@ With one tag you get:
 - [Event mapping](#event-mapping)
 - [Data sent to Meta](#data-sent-to-meta)
 - [Deduplication and cookies](#deduplication-and-cookies)
+- [Firestore Visitor Context](#firestore-visitor-context)
 - [Testing and debugging](#testing-and-debugging)
 - [Support](#support)
 - [License](#license)
@@ -145,11 +147,40 @@ Empty values (`''`, `null`, `undefined`, `"null"`, `"undefined"`) are removed be
 - Both are set as first-party cookies on your domain, valid for 90 days.
 - With **Send pixel request** checked, the CAPI call and the Pixel call share the same `event_id`, so Meta keeps only one of them.
 
+## Firestore Visitor Context
+
+The tag can complete an event with what the [Firestore Visitor Context](https://docs.addingwell.com/en/firestore-visitor-context) templates captured earlier on your website. This is most useful for conversions that don't come from the browser, such as a lead qualified in your CRM days after the ad click.
+
+1. The [Firestore Visitor Context Writer](https://github.com/addingwell/firestore-visitor-context-writer-tag) tag stores one document per visitor, including their last Meta click (`fbclid`).
+2. The [Firestore Visitor Context Reader](https://github.com/addingwell/firestore-visitor-context-reader-variable) variable, used in an **Augment event** transformation, adds that document to the event as `aw_visitor_context`.
+3. This tag reads `aw_visitor_context` automatically. There is nothing to configure in the tag.
+
+The visitor context is always the last fallback: tag overrides first, then event data, then `aw_visitor_context`.
+
+| Meta field | Taken from `aw_visitor_context` |
+| --- | --- |
+| `fbc` | `ad_click.meta`: built as `fb.<subdomain index>.<clicked_at>.<fbclid>`, only when the browser has no `_fbc` cookie and the event has no `fbc` |
+| `client_ip_address`, `client_user_agent` | `ad_click.meta.landing_device` (the Google Ads click's device is not used) |
+| `external_id` | `identity.user_id` |
+| `em` | `identity.user_data.email_address`, `sha256_email_address`, else `identity.email_sha256` |
+| `ph` | `identity.user_data.phone_number` (raw only, see below) |
+| `fn`, `ln` | `identity.user_data.address.first_name`, `last_name` or their `sha256_` versions |
+| `ct`, `st`, `zp`, `country` | `identity.user_data.address.city`, `region`, `postal_code`, `country` |
+
+Good to know:
+
+- **Consent and the 7-day click window are handled by the Reader.** It leaves out what consent doesn't allow and drops Meta clicks older than 7 days, so the tag sends whatever it receives.
+- **A `fbc` built from the visitor context is never written as a `_fbc` cookie.** The click may come from another device of the same person.
+- **Hashed phone numbers from the visitor context are not sent.** The Writer hashes phone numbers with their leading `+` (Google's format), while Meta expects digits only, so the hash would never match. Raw phone numbers (Writer setting *Hash user data before storing* off) are sent, normalized and hashed the Meta way.
+- **Gmail addresses:** the Writer removes dots from Gmail addresses before hashing (Google's normalization). Meta doesn't, so a stored hash of a Gmail address that contains dots won't match on Meta's side. Other addresses match.
+- **`fbp` is not stored** in the visitor context, so it can't be restored for offline events.
+
 ## Testing and debugging
 
-1. Add a **Test ID** in the tag (or send `test_event_code` in the event data).
-2. Open **Preview** in your server container and trigger events on your site.
-3. Check the **Test Events** tab in Meta Events Manager.
+1. After importing, open the template and run its tests in the **Tests** tab.
+2. Add a **Test ID** in the tag (or send `test_event_code` in the event data).
+3. Open **Preview** in your server container and trigger events on your site.
+4. Check the **Test Events** tab in Meta Events Manager.
 
 In Preview and debug mode, the tag logs each request and response to the console (see the **Console** tab).
 
