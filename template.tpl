@@ -524,10 +524,10 @@ const GTM_EVENT_MAPPINGS = {
   'subscribe': 'Subscribe'
 };
 
-const routeParams = 'events?access_token=' + data.accessToken;
+const routeParams = 'events?access_token=' + encodeUriComponent(data.accessToken);
 const graphEndpoint = [API_ENDPOINT,
   API_VERSION,
-  data.pixelId,
+  encodeUriComponent(data.pixelId),
   routeParams].join('/');
 const eventData = getAllEventData();
 const url = eventData.page_location || getRequestHeader('referer');

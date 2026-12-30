@@ -1,6 +1,8 @@
 homepage: "https://www.addingwell.com"
 documentation: "https://docs.addingwell.com/meta-capi/benefits"
 versions:
+  - sha: e0b230f232a869a68cb5b7772890365addc0357e
+    changeNotes: Encode access token and pixel ID in the Conversions API URL
   - sha: 3db2e8317393ec5815ca1cb4f75966724a5ed36e
     changeNotes: Use aw_visitor_context (Firestore Visitor Context Reader) as a fallback for fbc, Meta click landing device, external_id and user data
   - sha: 318150bdbb0fc42fdf8a29f5a8c5609dc244d7fa
